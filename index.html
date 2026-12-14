@@ -583,9 +583,10 @@ SCREEN · PEOPLE</small></div>
   <div id="layoutSelection" aria-hidden="true"><div class="layout-resize-handle" title="Tarik untuk mengubah ukuran"></div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="media/portfolio.js"></script>
   <script>
     (() => {
-      const STORAGE_KEY = 'hafizal-akmal-portfolio-v1';
+      const STORAGE_KEY = 'hafizal-akmal-portfolio-v2';
       const MEDIA_DB_NAME = 'hafizal-akmal-portfolio-media';
       const MEDIA_STORE_NAME = 'assets';
       const CONTACT_INFO_KEY = 'hafizal-portfolio-contact-info';
@@ -601,28 +602,7 @@ SCREEN · PEOPLE</small></div>
       };
       const DEFAULT_TICKER_ITEMS = ['Voice acting', 'Musical theatre', 'Film & storytelling', 'Creative management', 'Music composition & lyrics'];
       const DEFAULT_TICKER_TEXT = DEFAULT_TICKER_ITEMS.join('\n');
-      const defaults = {
-        texts: {},
-        layout: {},
-        heroPhotoRatio: '0.86',
-        email: '',
-        instagram: '',
-        linkedin: '', 
-        projects: [
-          {
-            id: 'ui-artx-showcase-2026', title: 'UI ArtX 2026 Showcase', role: 'Talent Manager · Showcase Production', year: '2026',
-            categories: ['musical', 'managing'],
-            description: 'Mengelola kebutuhan talent dan koordinasi proses Showcase, mulai dari persiapan dan latihan hingga pelaksanaan. Berkolaborasi dengan tim terkait untuk menjaga kesiapan performer dan kelancaran produksi.',
-            tags: ['Musical Theatre', 'Talent Management', 'Production'], cover: '', coverRatio: '1.35', coverIndex: 0, link: ''
-          },
-          {
-            id: 'sehari-menjadi-voice-actor', title: 'Sehari Menjadi Voice Actor', role: 'Program Coordination · UI ArtX 2026', year: '2026',
-            categories: ['voice', 'managing'],
-            description: 'Program kelas voice acting dalam rangkaian UI ArtX 2026 Showcase, berkolaborasi dengan Virtuoso Studio ID. Terlibat dalam koordinasi program bersama Koordinator Bidang Acara dan pihak kolaborator.',
-            tags: ['Voice Acting', 'Event', 'Collaboration'], cover: '', coverRatio: '1.35', coverIndex: 0, link: ''
-          }
-        ]
-      };
+      const defaults = window.portfolioData;
       const textEditorGroups = [
         { title: 'Identitas & halaman pertama', fields: [
           ['heroEyebrow', 'Label kecil di atas nama'], ['heroFirstName', 'Nama — baris pertama'], ['heroLastName', 'Nama — baris kedua'],
@@ -897,8 +877,18 @@ SCREEN · PEOPLE</small></div>
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
       }
+      function isBundledMedia(url) {
+        return /^media\/[\w-]+\.(webp|mp4|m4a|mp3)$/.test(url);
+      }
+      async function exportMedia(url) {
+        if (!isBundledMedia(url)) return url;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Gagal membaca ' + url);
+        return blobToDataUrl(await response.blob());
+      }
       function safeUrl(url) {
         if (!url) return '';
+        if (isBundledMedia(url)) return url;
         try {
           const parsed = new URL(url, window.location.href);
           return ['http:', 'https:', 'mailto:'].includes(parsed.protocol) ? parsed.href : '';
@@ -1796,16 +1786,19 @@ SCREEN · PEOPLE</small></div>
             const media = normalizeProjectMedia(project);
             for (const kind of ['images', 'videos', 'audios']) {
               for (const asset of media[kind]) {
-                if (asset.key) {
+                if (isBundledMedia(asset.data)) {
+                  asset.data = await exportMedia(asset.data);
+                } else if (asset.key) {
                   const blob = await getMediaBlob(asset.key);
                   if (blob) asset.data = await blobToDataUrl(blob);
                 }
               }
             }
             project.media = media;
+            project.cover = await exportMedia(project.cover);
             projects.push(project);
           }
-          const payload = { ...state, projects, exportedAt: new Date().toISOString(), format: 'hafizal-portfolio-v2' };
+          const payload = { ...state, heroPhoto: await exportMedia(state.heroPhoto), projects, exportedAt: new Date().toISOString(), format: 'hafizal-portfolio-v2' };
           const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a'); a.href = url; a.download = 'hafizal-akmal-portfolio-data.json'; a.click();
